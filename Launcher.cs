@@ -66,7 +66,7 @@ static class Core {
   bool fresh=!Directory.Exists(Game);
   if(fresh){
    source=P.GetFullPath(source).TrimEnd('\\');
-   Check(!Home.StartsWith(source+"\\",StringComparison.OrdinalIgnoreCase)&&source!=Home,"Выберите только папку игры.");
+   Extras.CheckSource(source);
    string bin=P.Combine(source,Win);
    Check(File.Exists(P.Combine(bin,Exe))&&Directory.Exists(P.Combine(source,@"VotV\Content\Paks")),"Укажите WindowsNoEditor версии 0.9.0n.");
    Check(!Directory.Exists(P.Combine(bin,"Mods"))&&!File.Exists(P.Combine(bin,"dwmapi.dll"))&&!File.Exists(P.Combine(bin,"UE4SS.dll")),"Нужна чистая распакованная игра без загрузчиков.");
@@ -131,6 +131,7 @@ static class Core {
 class Launcher:Form {
  Color ink=Color.FromArgb(14,22,28),sea=Color.FromArgb(106,234,201),muted=Color.FromArgb(165,188,198);
  Label version,status;
+ MonitorSession monitor;
  Panel panel=new Panel();
  bool busy;
  string ini=P.Combine(Core.Saved,@"Config\WindowsNoEditor\Engine.ini");
@@ -164,6 +165,12 @@ class Launcher:Form {
    string cfg=P.Combine(Core.Home,"uevr.txt");
    string path=File.Exists(cfg)?File.ReadAllText(cfg):"";
    if(!File.Exists(path)){
+    var answer=MessageBox.Show("Скачать UEVR 1.05 с GitHub praydog? Выберите «Нет», если UEVR уже установлен. После загрузки нажмите «Играть в VR» ещё раз.","UEVR",MessageBoxButtons.YesNoCancel);
+    if(answer==DialogResult.Cancel)return;
+    if(answer==DialogResult.Yes){
+     Run(()=>{Say("Загрузка и проверка UEVR…");File.WriteAllText(cfg,Extras.Uevr());Say("UEVR готов. Нажмите «Играть в VR».");});
+     return;
+    }
     using(var dlg=new OpenFileDialog{Title="Выберите UEVRInjector.exe",Filter="UEVR|UEVRInjector.exe"}){
      if(dlg.ShowDialog()!=DialogResult.OK)return;
      path=dlg.FileName;File.WriteAllText(cfg,path);
@@ -172,7 +179,8 @@ class Launcher:Form {
    if(Process.GetProcessesByName("UEVRInjector").Length==0)
     Process.Start(new ProcessStartInfo(path){WorkingDirectory=P.GetDirectoryName(path)});
   }
-  Process.Start(new ProcessStartInfo(P.Combine(Core.Bin,Core.Exe)){WorkingDirectory=Core.Bin});
+  var game=Process.Start(new ProcessStartInfo(P.Combine(Core.Bin,Core.Exe)){WorkingDirectory=Core.Bin,UseShellExecute=false});
+  monitor.Start(game);
   Say(vr?"В UEVR выберите VotV-Win64-Shipping и нажмите Inject.":"Игра запущена. Сверьте номер сборки с напарником.");
  }
  void Script(){
@@ -192,7 +200,7 @@ class Launcher:Form {
   Line("V O T V     /     0.9.0n                                     COMMUNITY   •   01",22,10,sea);
   Line("Multivoid",47,27,Color.White,56);
   version=Line(Core.Version(),111,12,muted);
-  panel.SetBounds(28,155,536,315);Controls.Add(panel);
+  panel.SetBounds(28,155,536,285);Controls.Add(panel);
   ButtonAt("Играть на ПК",0,0,260,()=>Play(false),true);
   ButtonAt("Играть в VR",272,0,260,()=>Play(true),true);
   ButtonAt("Установить / обновить",0,60,260,Install);
@@ -204,7 +212,9 @@ class Launcher:Form {
   ButtonAt("Скрипт UEVR",0,228,170,Script);
   ButtonAt("Скачать игру",181,228,170,()=>Process.Start("https://mrdrnose.itch.io/votv"));
   ButtonAt("Инструкция",362,228,170,()=>Process.Start(Core.Repo));
-  status=Line("Выберите «Установить / обновить». Нужна чистая VotV 0.9.0n.",455,10,sea,83);
+  status=Line(File.Exists(Core.Mod)?"Готово к запуску. Для проверки обновлений нажмите «Установить / обновить».":"Выберите «Установить / обновить». Нужна чистая VotV 0.9.0n.",452,10,sea,65);
+  var stats=Line("Мониторинг CPU и памяти начнётся при запуске игры.",523,9,muted);
+  monitor=new MonitorSession(t=>stats.Text=t);
   FormClosing+=(o,e)=>{e.Cancel=busy;};
  }
  [STAThread] static int Main(string[] args){

@@ -10,6 +10,7 @@ class Tests {
   Core.Install(src,Console.WriteLine);
   Core.Check(!File.Exists(Path.Combine(bin,Core.Dll))&&File.Exists(Core.Mod),"source modified");
   string version=Core.Version();
+  Core.Check(File.Exists(Extras.Uevr()),"UEVR missing");
   Core.Install(null,Console.WriteLine);
   File.WriteAllText(Core.Mod+".prev","mock");
   File.WriteAllText(Path.Combine(Core.Home,Core.Hash(Core.Mod+".prev")+".version"),"mock");
