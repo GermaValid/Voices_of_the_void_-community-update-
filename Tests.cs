@@ -4,6 +4,7 @@ using System.Linq;
 class Tests {
  public static void Run(){
   Core.Home=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString())).FullName;
+  Hands.Profile=Path.Combine(Core.Home,"mock-profile");
   string src=Path.Combine(Core.Home,"fixture"),bin=Path.Combine(src,Core.Win);
   Directory.CreateDirectory(bin);Directory.CreateDirectory(Path.Combine(src,@"VotV\Content\Paks"));
   File.WriteAllText(Path.Combine(bin,Core.Exe),"fixture");
@@ -19,6 +20,13 @@ class Tests {
   Core.Check(Core.Version().EndsWith("mock"),"rollback");
   Core.Install(null,Console.WriteLine);
   Core.Check(Core.Version()==version,"update");
+  Core.Install(null,Console.WriteLine,true);
+  Core.Check(Hands.Installed(),"VR channel missing");
+  Hands.Enable();Hands.Enable();
+  Core.Check(File.Exists(Hands.Target),"plugin");
+  Core.Install(null,Console.WriteLine,true);
+  Core.Rollback();
+  Core.Check(!File.Exists(Hands.Target)&&Core.Version()==version,"VR rollback");
   var ini=Path.Combine(Core.Home,"Engine.ini");File.WriteAllText(ini,"[Test]");
   Core.Graphics(ini,true);Core.Graphics(ini,false);
   Core.Check(File.ReadAllText(ini)=="[Test]","ini");

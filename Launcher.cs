@@ -37,10 +37,10 @@ static class Core {
   Check(Hash(temp)==hash,"Контрольная сумма архива не совпала. Установка отменена.");
   File.Delete(dest);File.Move(temp,dest);return dest;
  }
- public static string[] Channel(){
+ public static string[] Channel(bool hands){
   string[] a;
-  using(var wc=new WebClient())a=wc.DownloadString(Raw+"Voices_of_the_void_-community-update-/main/channel.txt").Trim().Replace("\r","").Split('\n');
-  Check(a.Length==4&&Regex.IsMatch(a[0],@"^[\w.-]{1,48}$")&&Regex.IsMatch(a[1],"^[a-f0-9]{40}$")&&a.Skip(2).All(x=>Regex.IsMatch(x,"^[a-f0-9]{64}$")),"Ошибка канала обновления.");
+  using(var wc=new WebClient())a=wc.DownloadString(Raw+"Voices_of_the_void_-community-update-/main/"+(hands?"hands.txt":"channel.txt")).Trim().Replace("\r","").Split('\n');
+  Check(a.Length==(hands?5:4)&&Regex.IsMatch(a[0],@"^[\w.-]{1,48}$")&&Regex.IsMatch(a[1],"^[a-f0-9]{40}$")&&a.Skip(2).All(x=>Regex.IsMatch(x,"^[a-f0-9]{64}$")),"Ошибка канала обновления.");
   return a;
  }
  public static void Extract(string archive,string prefix,string target){
@@ -61,7 +61,7 @@ static class Core {
    if(f is DirectoryInfo)Copy(f.FullName,dst);else File.Copy(f.FullName,dst);
   }
  }
- public static void Install(string source,Action<string> say){
+ public static void Install(string source,Action<string> say,bool hands=false){
   Idle();
   bool fresh=!Directory.Exists(Game);
   if(fresh){
@@ -72,8 +72,8 @@ static class Core {
    Check(!Directory.Exists(P.Combine(bin,"Mods"))&&!File.Exists(P.Combine(bin,"dwmapi.dll"))&&!File.Exists(P.Combine(bin,"UE4SS.dll")),"Нужна чистая распакованная игра без загрузчиков.");
   }
   say("Проверка канала GitHub…");
-  var a=Channel();
-  if(!fresh&&File.Exists(Mod)&&Hash(Mod)==a[3]){say("Уже установлена "+a[0]);return;}
+  var a=Channel(hands);
+  if(!fresh&&File.Exists(Mod)&&Hash(Mod)==a[3]&&!hands){say("Уже установлена "+a[0]);return;}
   say("Загрузка Multivoid "+a[0]+"…");
   string pkg=Download(Raw+"Multivoid-Enchanced/"+a[1]+"/multivoid.zip",a[2]);
   string tmp=Directory.CreateDirectory(P.Combine(Home,Guid.NewGuid().ToString("N"))).FullName;
@@ -81,6 +81,8 @@ static class Core {
    string unpack=P.Combine(tmp,"bundle");Extract(pkg,"",unpack);
    string dll=P.Combine(unpack,@"mod\dlls\main.dll");
    Check(Hash(dll)==a[3],"Ошибка проверки DLL");
+   Hands.Cache(unpack,a);
+   if(!fresh&&File.Exists(Mod)&&Hash(Mod)==a[3]){say("Уже установлена "+a[0]);return;}
    File.WriteAllText(P.Combine(Home,a[3]+".version"),a[0]);
    foreach(string n in new[]{"LICENSE","THIRD-PARTY-NOTICES.md","build-info.txt"})File.Copy(P.Combine(unpack,n),P.Combine(Home,n),true);
    if(fresh){
@@ -95,6 +97,7 @@ static class Core {
     Idle();Check(File.Exists(Mod),"Файлы установки повреждены. Проверьте папку лаунчера.");
     File.Replace(dll,Mod,Mod+".prev");
    }
+   if(!hands)Hands.Remove();
    say("Установлена "+a[0]);
   }finally{Directory.Delete(tmp,true);}
  }
@@ -102,6 +105,7 @@ static class Core {
   Idle();string old=Mod+".prev";
   Check(File.Exists(old)&&File.Exists(P.Combine(Home,Hash(old)+".version")),"Нет проверенной предыдущей версии.");
   File.Replace(old,Mod,null);
+  if(!Hands.Installed())Hands.Remove();
  }
  public static string Version(){
   if(!File.Exists(Mod))return "Игра не установлена";
@@ -150,18 +154,19 @@ class Launcher:Form {
   try{await Task.Run(a);version.Text=Core.Version();}catch(Exception ex){Say(ex.Message);}
   finally{busy=false;panel.Enabled=true;}
  }
- void Install(){
+ void Install(bool hands){
   string path=null;
   if(!Directory.Exists(Core.Game)){
    using(var d=new FolderBrowserDialog{Description="Выберите чистую папку WindowsNoEditor игры 0.9.0n. Для копии потребуется место на системном диске.",ShowNewFolderButton=false}){
     if(d.ShowDialog()!=DialogResult.OK)return;path=d.SelectedPath;
    }
   }
-  Run(()=>Core.Install(path,Say));
+  Run(()=>Core.Install(path,Say,hands));
  }
  void Play(bool vr){
   Core.Idle();Core.Check(File.Exists(Core.Mod)&&File.Exists(P.Combine(Core.Home,Core.Hash(Core.Mod)+".version")),"Сначала установите или обновите мод.");
   if(vr){
+   if(Hands.Installed())Hands.Enable();
    string cfg=P.Combine(Core.Home,"uevr.txt");
    string path=File.Exists(cfg)?File.ReadAllText(cfg):"";
    if(!File.Exists(path)){
@@ -196,14 +201,16 @@ class Launcher:Form {
  public Launcher(){
   Text="Multivoid  /  Community Launcher";Font=new Font("Segoe UI",10);BackColor=ink;
   StartPosition=FormStartPosition.CenterScreen;FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;
-  ClientSize=new Size(590,565);
+  ClientSize=new Size(590,625);
   Line("V O T V     /     0.9.0n                                     COMMUNITY   •   01",22,10,sea);
   Line("Multivoid",47,27,Color.White,56);
   version=Line(Core.Version(),111,12,muted);
-  panel.SetBounds(28,155,536,285);Controls.Add(panel);
+  panel.SetBounds(28,155,536,341);Controls.Add(panel);
   ButtonAt("Играть на ПК",0,0,260,()=>Play(false),true);
   ButtonAt("Играть в VR",272,0,260,()=>Play(true),true);
-  ButtonAt("Установить / обновить",0,60,260,Install);
+  ButtonAt("Обычная версия",0,60,260,()=>Install(false));
+  ButtonAt("VR-руки • установить",0,284,260,()=>Install(true),true);
+  ButtonAt("Папка UEVR",272,284,260,()=>Process.Start(Directory.CreateDirectory(Hands.Profile).FullName));
   ButtonAt("Откатить мод",272,60,260,()=>Run(()=>{Core.Rollback();Say("Восстановлена предыдущая DLL.");}));
   ButtonAt("Профиль RTX 2060",0,116,260,()=>{if(MessageBox.Show("Уменьшить эффекты во всех запусках VotV? Будет сохранена копия Engine.ini.","Профиль графики",MessageBoxButtons.YesNo)==DialogResult.Yes)Run(()=>{Core.Graphics(ini,true);Say("Профиль включён. Проверьте FPS в игре.");});});
   ButtonAt("Вернуть графику",272,116,260,()=>Run(()=>{Core.Graphics(ini,false);Say("Графика восстановлена.");}));
@@ -212,8 +219,8 @@ class Launcher:Form {
   ButtonAt("Скрипт UEVR",0,228,170,Script);
   ButtonAt("Скачать игру",181,228,170,()=>Process.Start("https://mrdrnose.itch.io/votv"));
   ButtonAt("Инструкция",362,228,170,()=>Process.Start(Core.Repo));
-  status=Line(File.Exists(Core.Mod)?"Готово к запуску. Для проверки обновлений нажмите «Установить / обновить».":"Выберите «Установить / обновить». Нужна чистая VotV 0.9.0n.",452,10,sea,65);
-  var stats=Line("Мониторинг CPU и памяти начнётся при запуске игры.",523,9,muted);
+  status=Line(File.Exists(Core.Mod)?"Готово к запуску. Для проверки обновлений нажмите кнопку нужной версии.":"Нажмите «Обычная версия» или «VR-руки • установить». Нужна чистая VotV 0.9.0n.",512,10,sea,65);
+  var stats=Line("Мониторинг CPU и памяти начнётся при запуске игры.",583,9,muted);
   monitor=new MonitorSession(t=>stats.Text=t);
   FormClosing+=(o,e)=>{e.Cancel=busy;};
  }

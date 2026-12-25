@@ -2,7 +2,7 @@ name: Windows launcher
 on:
   push:
     branches: [main]
-    paths: ['*.cs','*.lua','build.cmd','channel.txt','.github/workflows/launcher.yml']
+    paths: ['*.cs','*.lua','build.cmd','hands.txt','channel.txt','.github/workflows/launcher.yml']
   workflow_dispatch:
 permissions:
   contents: write
